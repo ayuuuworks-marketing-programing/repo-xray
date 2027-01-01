@@ -65,6 +65,17 @@ def parse_manifest(path: str, content: str) -> list[Dependency]:
         obj = json.loads(content)
         if not isinstance(obj, dict):
             raise ValueError("invalid manifest")
+        if name == "package.json" and any(
+            key in obj and not isinstance(obj[key], dict)
+            for key in (
+                "dependencies",
+                "devDependencies",
+                "peerDependencies",
+                "optionalDependencies",
+                "scripts",
+            )
+        ):
+            raise ValueError("invalid package section")
         for key, kind in (
             ("dependencies", "production"),
             ("devDependencies", "development"),
@@ -98,13 +109,23 @@ def parse_manifest(path: str, content: str) -> list[Dependency]:
         obj = tomllib.loads(content)
         if name == "pyproject.toml":
             project = obj.get("project", {})
+            scripts = project.get("scripts", {})
+            if not isinstance(scripts, dict) or not all(
+                isinstance(target, str) and target.strip() for target in scripts.values()
+            ):
+                raise ValueError("invalid project scripts")
             add(project.get("dependencies"), "production")
             for group in project.get("optional-dependencies", {}).values():
                 add(group, "optional")
             for group in obj.get("dependency-groups", {}).values():
                 add(group, "development")
             poetry = obj.get("tool", {}).get("poetry", {})
-            add(poetry.get("dependencies"), "production")
+            poetry_deps = poetry.get("dependencies", {})
+            if isinstance(poetry_deps, dict):
+                add(
+                    {key: value for key, value in poetry_deps.items() if key.lower() != "python"},
+                    "production",
+                )
             add(poetry.get("dev-dependencies"), "development")
             for group in poetry.get("group", {}).values():
                 add(group.get("dependencies"), "development")

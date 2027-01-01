@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from rich.console import Console
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn
 
 from repo_xray import __version__
@@ -13,14 +12,15 @@ from repo_xray.models import ScanConfig, ScanResult
 from repo_xray.rendering import header, scan_view, stats_view, tree_view
 from repo_xray.reporting import json_report, markdown_report
 from repo_xray.scanner import scan as scan_repository
+from repo_xray.terminal import AsciiConsole
 
 app = typer.Typer(
     help="See through your codebase. Scan a repository without executing its code.",
     no_args_is_help=False,
     add_completion=False,
 )
-console = Console()
-errors = Console(stderr=True)
+console = AsciiConsole()
+errors = AsciiConsole(stderr=True)
 PathArg = Annotated[Path, typer.Argument(help="Directory to scan.")]
 Exclude = Annotated[
     list[str] | None, typer.Option("--exclude", help="Additional gitignore pattern; repeatable.")
@@ -95,9 +95,14 @@ def scan(
     depth: Depth = None,
     max_file_bytes: Size = 1_048_576,
     gitignore: Ignore = True,
+    json: Annotated[bool, typer.Option("--json", help="Output the full JSON report.")] = False,
 ) -> None:
     """Show a repository overview and health findings."""
-    scan_view(console, run_scan(path, exclude, depth, max_file_bytes, gitignore))
+    result = run_scan(path, exclude, depth, max_file_bytes, gitignore, progress=not json)
+    if json:
+        typer.echo(json_report(result), nl=False)
+    else:
+        scan_view(console, result)
 
 
 @app.command()

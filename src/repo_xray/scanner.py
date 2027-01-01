@@ -2,6 +2,8 @@
 
 import ast
 import configparser
+import io
+import tokenize
 import warnings
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -72,14 +74,22 @@ def scan(
         if reason is None:
             try:
                 check_ancestors(root, root / rel)
-                raw = read_bytes(root / rel, config.max_file_bytes)
+                raw = read_bytes(root / rel, config.max_file_bytes, root=root)
                 if b"\x00" in raw:
                     raise UnicodeError("binary")
-                content = raw.decode("utf-8-sig")
+                if p.suffix.lower() in {".py", ".pyi"}:
+                    encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
+                    content = raw.decode(encoding)
+                else:
+                    content = raw.decode("utf-8-sig")
             except OverflowError:
                 reason = "file size limit"
-            except UnicodeError:
-                reason = "binary or invalid UTF-8"
+            except (UnicodeError, SyntaxError, LookupError):
+                reason = (
+                    "binary or invalid UTF-8"
+                    if p.suffix.lower() not in {".py", ".pyi"}
+                    else "binary or invalid Python encoding"
+                )
             except OSError:
                 reason = "file access failed"
         if reason is None:

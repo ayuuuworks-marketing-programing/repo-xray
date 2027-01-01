@@ -2,6 +2,8 @@
 
 import os
 import stat
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
@@ -25,6 +27,12 @@ DEFAULT_EXCLUDES = {
     ".tox",
 }
 SECRET_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".keystore"}
+SECURE_DIR_FD = (
+    os.open in os.supports_dir_fd
+    and os.scandir in os.supports_fd
+    and hasattr(os, "O_NOFOLLOW")
+    and hasattr(os, "O_DIRECTORY")
+)
 
 
 def is_link(info: os.stat_result) -> bool:
@@ -54,13 +62,50 @@ def check_ancestors(root: Path, path: Path) -> None:
             raise OSError("linked path")
 
 
-def read_bytes(path: Path, limit: int) -> bytes:
+@contextmanager
+def open_directory(root: Path, directory: Path) -> Iterator[int | Path]:
+    """Open components without following links where descriptor traversal is supported."""
+    parts = directory.relative_to(root).parts
+    if ".." in parts:
+        raise OSError("path outside scan root")
+    if not SECURE_DIR_FD:
+        check_ancestors(root, directory)
+        yield directory
+        return
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(root, flags)
+    try:
+        for part in parts:
+            child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def read_bytes(path: Path, limit: int, *, root: Path | None = None) -> bytes:
     """Read at most limit bytes from a regular, non-link file."""
-    info = path.lstat()
+    if root is not None:
+        with open_directory(root, path.parent) as directory:
+            if isinstance(directory, int):
+                return _read_bytes(path.name, limit, directory)
+            check_ancestors(root, path)
+            return _read_bytes(path, limit)
+    return _read_bytes(path, limit)
+
+
+def _read_bytes(path: str | Path, limit: int, directory: int | None = None) -> bytes:
+    info = os.stat(path, dir_fd=directory, follow_symlinks=False)
     if is_link(info) or not stat.S_ISREG(info.st_mode):
         raise OSError("not a regular file")
-    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags)
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_BINARY", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
+    fd = os.open(path, flags, dir_fd=directory)
     with os.fdopen(fd, "rb") as stream:
         opened = os.fstat(stream.fileno())
         if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(info, opened):
@@ -97,7 +142,7 @@ def discover(root: Path, config: ScanConfig) -> Inventory:
         if config.respect_gitignore:
             ignore_file = directory / ".gitignore"
             try:
-                content = read_bytes(ignore_file, min(config.max_file_bytes, 262_144))
+                content = read_bytes(ignore_file, min(config.max_file_bytes, 262_144), root=root)
                 rules.append(
                     (prefix, GitIgnoreSpec.from_lines(content.decode("utf-8").splitlines()))
                 )
@@ -106,21 +151,22 @@ def discover(root: Path, config: ScanConfig) -> Inventory:
             except (OSError, UnicodeError, OverflowError, ValueError):
                 result.skipped.append(Skipped(f"{prefix}.gitignore", "unreadable ignore rules"))
         try:
-            with os.scandir(directory) as entries:
-                children = sorted(entries, key=lambda entry: entry.name.casefold())
+            with open_directory(root, directory) as handle, os.scandir(handle) as entries:
+                children = []
+                for entry in entries:
+                    try:
+                        children.append((entry.name, entry.stat(follow_symlinks=False)))
+                    except OSError:
+                        result.skipped.append(Skipped(prefix + entry.name, "stat failed"))
+                children.sort(key=lambda child: child[0].casefold())
         except OSError:
             result.skipped.append(
                 Skipped(prefix.rstrip("/") or ".", "directory access denied", True)
             )
             continue
         pending = []
-        for entry in children:
-            rel = prefix + entry.name
-            try:
-                info = entry.stat(follow_symlinks=False)
-            except OSError:
-                result.skipped.append(Skipped(rel, "stat failed"))
-                continue
+        for name, info in children:
+            rel = prefix + name
             if is_link(info):
                 result.skipped.append(Skipped(rel, "symlink or reparse point"))
                 continue
@@ -134,20 +180,20 @@ def discover(root: Path, config: ScanConfig) -> Inventory:
                 if match is not None:
                     ignored = match
             if (
-                entry.name in DEFAULT_EXCLUDES
-                or (is_dir and entry.name.endswith((".egg-info", ".dist-info")))
+                name.lower() in DEFAULT_EXCLUDES
+                or (is_dir and name.lower().endswith((".egg-info", ".dist-info")))
                 or ignored
                 or user_spec.match_file(match_path)
             ):
                 result.skipped.append(Skipped(rel, "excluded", is_dir))
-            elif sensitive(entry.name):
+            elif sensitive(name):
                 result.skipped.append(Skipped(rel, "sensitive name", is_dir))
             elif is_dir:
                 result.directories.append(rel)
                 if config.max_depth is not None and depth >= config.max_depth:
                     result.skipped.append(Skipped(rel, "depth limit", True))
                 else:
-                    pending.append((Path(entry.path), rel + "/", depth + 1, rules))
+                    pending.append((directory / name, rel + "/", depth + 1, rules))
             elif stat.S_ISREG(info.st_mode):
                 result.files.append((rel, info.st_size))
             else:
