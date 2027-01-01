@@ -1,0 +1,203 @@
+"""Evidence-based project indicators and bounded text checks."""
+
+import ast
+import io
+import json
+import re
+import tokenize
+import tomllib
+from pathlib import PurePosixPath
+
+from repo_xray.languages import language
+from repo_xray.models import Dependency, Evidence, Finding
+
+FRAMEWORKS = {
+    "fastapi": "FastAPI",
+    "django": "Django",
+    "flask": "Flask",
+    "react": "React",
+    "next": "Next.js",
+    "vue": "Vue",
+    "nuxt": "Nuxt",
+    "@angular/core": "Angular",
+    "svelte": "Svelte",
+    "express": "Express",
+    "@nestjs/core": "NestJS",
+    "vite": "Vite",
+    "tailwindcss": "Tailwind CSS",
+    "laravel/framework": "Laravel",
+    "spring-boot-starter": "Spring Boot",
+    "spring-boot-starter-web": "Spring Boot",
+    "spring-boot": "Spring Boot",
+    "pytest": "pytest",
+    "jest": "Jest",
+    "vitest": "Vitest",
+    "playwright": "Playwright",
+    "@playwright/test": "Playwright",
+    "mocha": "Mocha",
+}
+TEST_FRAMEWORKS = {"pytest", "Jest", "Vitest", "Playwright", "Mocha"}
+CONFIG_TECH = {
+    "vite.config": ("vite", "Vite"),
+    "vitest.config": ("vitest", "Vitest"),
+    "next.config": ("next", "Next.js"),
+    "nuxt.config": ("nuxt", "Nuxt"),
+    "svelte.config": ("@sveltejs/kit", "SvelteKit"),
+}
+MARKER = re.compile(r"\b(TODO|FIXME|HACK)\b", re.IGNORECASE)
+IDENTIFIER = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+
+
+def technologies(dependencies: list[Dependency]) -> list[Evidence]:
+    found = []
+    for dep in dependencies:
+        key = dep.name.lower().replace("_", "-")
+        if name := FRAMEWORKS.get(key):
+            found.append(Evidence(name, dep.path, f"dependency {dep.name}"))
+    return sorted(found, key=lambda e: (e.name, e.path, e.detail))
+
+
+def config_technology(path: str, content: str) -> list[Evidence]:
+    name = PurePosixPath(path).name
+    for prefix, (package, label) in CONFIG_TECH.items():
+        if name.startswith(prefix + ".") and re.search(
+            r"""(?:from\s*|require\s*\(\s*|import\s*)['"]""" + re.escape(package) + r"""['"]""",
+            content,
+        ):
+            return [Evidence(label, path, f"configuration imports {package}")]
+    return []
+
+
+def test_indicators(path: str) -> list[Evidence]:
+    p = PurePosixPath(path)
+    name = p.name.lower()
+    found = []
+    if any(
+        part.lower() in {"test", "tests", "__tests__", "spec", "specs"} for part in p.parts[:-1]
+    ):
+        found.append(Evidence("test directory", path, "file under a conventional test directory"))
+    if name.startswith("test_") or name.endswith(
+        ("_test.py", "_test.go", ".test.js", ".test.ts", ".spec.js", ".spec.ts")
+    ):
+        found.append(Evidence("test file", path, "conventional test filename"))
+    return found
+
+
+def entry_candidates(path: str, content: str, tree: ast.Module | None) -> list[Evidence]:
+    name = PurePosixPath(path).name
+    found = []
+    if name in {
+        "__main__.py",
+        "main.py",
+        "app.py",
+        "manage.py",
+        "server.js",
+        "index.js",
+        "server.ts",
+        "main.ts",
+        "main.go",
+        "main.rs",
+        "main.c",
+        "main.cpp",
+    }:
+        found.append(Evidence("candidate", path, "conventional filename"))
+    if tree:
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.If)
+                and isinstance(node.test, ast.Compare)
+                and isinstance(node.test.left, ast.Name)
+                and node.test.left.id == "__name__"
+                and len(node.test.ops) == 1
+                and isinstance(node.test.ops[0], ast.Eq)
+                and len(node.test.comparators) == 1
+                and isinstance(node.test.comparators[0], ast.Constant)
+                and node.test.comparators[0].value == "__main__"
+            ):
+                found.append(
+                    Evidence("candidate", path, f"Python main guard at line {node.lineno}")
+                )
+                break
+    if name == "pyproject.toml":
+        obj = tomllib.loads(content)
+        scripts = obj.get("project", {}).get("scripts", {})
+        for key in scripts:
+            if IDENTIFIER.fullmatch(key):
+                found.append(Evidence("candidate", path, f"project script {key}"))
+    elif name == "package.json":
+        scripts = json.loads(content).get("scripts", {})
+        if isinstance(scripts, dict):
+            for key in ("start", "dev", "serve"):
+                if key in scripts:
+                    found.append(Evidence("candidate", path, f"package script {key}"))
+    return found
+
+
+def comment_findings(path: str, content: str) -> list[Finding]:
+    if path.lower().endswith((".py", ".pyi")):
+        try:
+            comments = [
+                (t.start[0], t.string)
+                for t in tokenize.generate_tokens(io.StringIO(content).readline)
+                if t.type == tokenize.COMMENT
+            ]
+        except (tokenize.TokenError, IndentationError, SyntaxError):
+            return []
+    else:
+        comments = _other_comments(path, content)
+    return [
+        Finding(match.group(1).upper(), path, line, "comment marker")
+        for line, comment in comments
+        for match in MARKER.finditer(comment)
+    ]
+
+
+def _other_comments(path: str, content: str) -> list[tuple[int, str]]:
+    """Recognize common comment delimiters while ignoring single-line quoted strings."""
+    lang = language(path)
+    if lang in {"Shell", "PowerShell", "Ruby"}:
+        line_markers, blocks = ("#",), ()
+    elif lang == "SQL":
+        line_markers, blocks = ("--",), (("/*", "*/"),)
+    elif lang == "HTML":
+        line_markers, blocks = (), (("<!--", "-->"),)
+    elif lang in {"CSS", "SCSS"}:
+        line_markers, blocks = ("//",), (("/*", "*/"),)
+    else:
+        line_markers, blocks = ("//",), (("/*", "*/"),)
+        if lang == "PHP":
+            line_markers += ("#",)
+    comments = []
+    end = None
+    for number, line in enumerate(content.splitlines(), 1):
+        i = 0
+        while i < len(line):
+            if end:
+                stop = line.find(end, i)
+                comments.append((number, line[i : stop if stop >= 0 else len(line)]))
+                if stop < 0:
+                    break
+                i, end = stop + len(end), None
+                continue
+            if line[i] in "\"'\x60":
+                quote = line[i]
+                i += 1
+                while i < len(line):
+                    if line[i] == "\\":
+                        i += 2
+                    elif line[i] == quote:
+                        i += 1
+                        break
+                    else:
+                        i += 1
+                continue
+            if any(line.startswith(marker, i) for marker in line_markers):
+                comments.append((number, line[i:]))
+                break
+            block = next((pair for pair in blocks if line.startswith(pair[0], i)), None)
+            if block:
+                i += len(block[0])
+                end = block[1]
+            else:
+                i += 1
+    return comments
