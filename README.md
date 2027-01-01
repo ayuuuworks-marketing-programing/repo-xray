@@ -2,6 +2,10 @@
 
 **See through your codebase.**
 
+[![Release checks](https://github.com/ayuuuworks-marketing-programing/repo-xray/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ayuuuworks-marketing-programing/repo-xray/actions/workflows/tests.yml)
+[![Latest release](https://img.shields.io/github/v/release/ayuuuworks-marketing-programing/repo-xray)](https://github.com/ayuuuworks-marketing-programing/repo-xray/releases/latest)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 REPO-XRAY is a read-only codebase intelligence CLI for exploring unfamiliar
 repositories. It brings file structure, declared dependencies, likely entry points
 and health indicators into one terminal view or portable report.
@@ -28,18 +32,18 @@ repo-xray .
 To install a locally built wheel:
 
 ```sh
-pipx install path/to/repo_xray-0.1.1-py3-none-any.whl
+pipx install path/to/repo_xray-0.1.2-py3-none-any.whl
 ```
 
 If the command is unavailable after installation, run `pipx ensurepath` and
 restart your terminal. The scanner works offline after installation. It requires
 no account, API key, database or server.
 
-The GitHub install command uses the default branch. To try the proposed
-0.1.1 changes before they merge, install the review branch explicitly:
+The GitHub install command uses the default branch. To install the released
+0.1.2 version explicitly, use the tag:
 
 ```sh
-pipx install "git+https://github.com/ayuuuworks-marketing-programing/repo-xray.git@release/0.1.1"
+pipx install "git+https://github.com/ayuuuworks-marketing-programing/repo-xray.git@v0.1.2"
 ```
 
 ### Windows launcher fallback
@@ -47,12 +51,15 @@ pipx install "git+https://github.com/ayuuuworks-marketing-programing/repo-xray.g
 If Windows Application Control blocks the generated `repo-xray.exe` launcher,
 use the Python module from the environment where REPO-XRAY is installed.
 For a regular virtual environment, activate it and run
-`python -m repo_xray .`. For a default pipx installation, use PowerShell:
+`python -P -m repo_xray .`. For a default pipx installation, use PowerShell:
 
 ```powershell
 $venvs = pipx environment --value PIPX_LOCAL_VENVS
-& "$venvs\repo-xray\Scripts\python.exe" -m repo_xray .
+& "$venvs\repo-xray\Scripts\python.exe" -P -m repo_xray .
 ```
+
+The `-P` flag prevents the current directory from shadowing the installed module.
+Keep untrusted directories out of `PYTHONPATH` as well.
 
 If organizational policy also blocks the interpreter, contact your administrator.
 
@@ -61,7 +68,7 @@ If organizational policy also blocks the interpreter, contact your administrator
 Python 3.12 or newer is required. Install directly from the repository:
 
 ```sh
-python -m pip install "git+https://github.com/ayuuuworks-marketing-programing/repo-xray.git"
+python -P -m pip install "git+https://github.com/ayuuuworks-marketing-programing/repo-xray.git"
 ```
 
 For an isolated command-line installation:
@@ -71,7 +78,7 @@ pipx install "git+https://github.com/ayuuuworks-marketing-programing/repo-xray.g
 ```
 
 For development, clone the repository, create and activate a virtual environment,
-then run `python -m pip install -e ".[dev]"`.
+then run `python -P -m pip install -e ".[dev]"`.
 
 ## Usage
 
@@ -81,6 +88,7 @@ repo-xray scan path/to/project
 repo-xray tree path/to/project
 repo-xray stats path/to/project
 repo-xray report path/to/project --format json
+repo-xray path/to/project --json
 repo-xray report path/to/project --format markdown --output report.md
 repo-xray report path/to/project --format json --output report.json
 repo-xray --version
@@ -94,24 +102,43 @@ bound reads. Depth 0 scans root files and records immediate directories.
 Use `--no-gitignore` to disable local ignore files. Report output files must be new;
 existing files are never overwritten.
 
+Terminal test indicators are grouped by kind and directory. Use `--json` for
+the full per-file evidence. Terminal output uses ASCII, with non-ASCII path
+characters escaped.
+
 ### Example view
 
 The following is an abbreviated example of the terminal layout. Values depend on
 the repository being scanned.
 
 ```text
-REPO-XRAY  v0.1.1
-my-project  ·  See through your codebase.
+REPO-XRAY  v0.1.2
+repo-xray  |  See through your codebase.
 
 Languages
-  Language     Files   Share
-  Python           8   80.0%
-  TypeScript       2   20.0%
++---------------------------+
+| Language | Files | Share  |
+|----------+-------+--------|
+| Python   | 9     | 100.0% |
++---------------------------+
 
 Technologies
-  Technology   Manifest         Evidence
-  FastAPI      pyproject.toml   dependency fastapi
++-------------------------------------------------+
+| Technology | Manifest       | Evidence          |
+|------------+----------------+-------------------|
+| pytest     | pyproject.toml | dependency pytest |
++-------------------------------------------------+
 ```
+
+This excerpt was captured with `repo-xray . --depth 1` in this repository.
+
+## Agent Skills
+
+Developers use Repo-Xray directly as a CLI. AI agents use the same CLI through
+the [Agent Skill](.agents/skills/repo-xray/SKILL.md). The identical
+[Claude Code copy](.claude/skills/repo-xray/SKILL.md) is also included.
+See [installation and invocation instructions](docs/agent-skill.md) for
+Codex, Antigravity and Claude Code.
 
 ## Supported languages
 
@@ -136,6 +163,10 @@ sensitive filenames are excluded, and file reads are size bounded. Local
 `.gitignore` files are respected where practical. Explicit `--output` creates a new
 file at the requested destination. Reports contain relative paths and dependency
 names, which may themselves be sensitive. Review reports before sharing.
+
+Python source encoding declarations are respected. Other text files are read
+as UTF-8. On systems supporting descriptor-relative access, traversal opens
+directory components without following links.
 
 Git is optional. When Git is available, the scanner reads the local HEAD
 reference when possible. It never runs Git commands or contacts remotes. Missing
@@ -174,7 +205,7 @@ temporary repositories and exercise the CLI, parsing and safety behavior.
 ## Development and testing
 
 ```sh
-python -m pip install -e ".[dev]"
+python -P -m pip install -e ".[dev]"
 python -m pytest
 python -m ruff check .
 python -m ruff format --check .

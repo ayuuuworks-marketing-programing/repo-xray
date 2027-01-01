@@ -1,6 +1,7 @@
 """Portable reports generated from the same scan result."""
 
 import json
+import re
 from dataclasses import asdict
 
 from repo_xray.models import ScanResult
@@ -12,13 +13,8 @@ def json_report(result: ScanResult) -> str:
 
 def cell(value: object) -> str:
     text = "".join(c if c.isprintable() else " " for c in str(value))
-    return (
-        text.replace("\\", "\\\\")
-        .replace("|", "\\|")
-        .replace("`", "\\`")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-    )
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return re.sub(r"([\\|`\[\]()*_!])", r"\\\1", text)
 
 
 def markdown_report(result: ScanResult) -> str:

@@ -53,6 +53,22 @@ def test_local_head_and_unsafe_ref(tmp_path, monkeypatch):
     assert history.inspect_history(tmp_path).status == "Not checked"
 
 
+def test_head_ref_allows_intermediate_trailing_dot(tmp_path, monkeypatch):
+    git = tmp_path / ".git"
+    git.mkdir()
+    monkeypatch.setattr(history.shutil, "which", lambda _: "git")
+    monkeypatch.setattr(history, "check_ancestors", lambda *_: None)
+
+    def read_ref(path, *_args, **_kwargs):
+        relative = path.relative_to(git).as_posix()
+        return {"HEAD": b"ref: refs/heads/release./main", "refs/heads/release./main": b"a" * 40}[
+            relative
+        ]
+
+    monkeypatch.setattr(history, "read_bytes", read_ref)
+    assert history.inspect_history(tmp_path).status == "Checked"
+
+
 def test_scan_never_uses_network_or_subprocess(repository, monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("Runtime network and subprocess access are forbidden")

@@ -6,6 +6,7 @@ import json
 import re
 import tokenize
 import tomllib
+from collections.abc import Iterator
 from pathlib import PurePosixPath
 
 from repo_xray.languages import language
@@ -57,19 +58,116 @@ def technologies(dependencies: list[Dependency]) -> list[Evidence]:
     return sorted(found, key=lambda e: (e.name, e.path, e.detail))
 
 
+def config_tokens(content: str) -> Iterator[tuple[str, str]]:
+    """Tokenize the JS syntax needed for config imports in a single pass."""
+    pos = 0
+    previous = ""
+    regex_failure_end = 0
+    while pos < len(content):
+        char = content[pos]
+        if char.isspace():
+            pos += 1
+        elif content.startswith("//", pos):
+            end = content.find("\n", pos + 2)
+            pos = len(content) if end < 0 else end + 1
+        elif content.startswith("/*", pos):
+            end = content.find("*/", pos + 2)
+            pos = len(content) if end < 0 else end + 2
+        elif (
+            char == "/"
+            and pos >= regex_failure_end
+            and previous in {"", "=", "(", ":", ",", "!", "return"}
+        ):
+            # A slash in expression position can start a regex literal.
+            end = pos + 1
+            in_class = False
+            while end < len(content) and content[end] not in "\r\n":
+                if content[end] == "\\":
+                    end += 2
+                    continue
+                if content[end] == "[":
+                    in_class = True
+                elif content[end] == "]":
+                    in_class = False
+                elif content[end] == "/" and not in_class:
+                    break
+                end += 1
+            if end < len(content) and content[end] == "/":
+                pos = end + 1
+                while pos < len(content) and content[pos].isalpha():
+                    pos += 1
+                previous = "literal"
+                yield "literal", "regex"
+            else:
+                # Do not rescan this unterminated line for every subsequent slash.
+                regex_failure_end = end
+                pos += 1
+                previous = char
+                yield "symbol", char
+        elif char in "\"'`":
+            start = pos + 1
+            pos = start
+            while pos < len(content) and content[pos] != char:
+                pos += 2 if content[pos] == "\\" else 1
+            # Template literals are skipped, including their contents.
+            if char != "`" and pos < len(content):
+                yield "string", content[start:pos]
+            pos += 1
+            previous = "literal"
+        elif char.isalnum() or char in "_$":
+            start = pos
+            pos += 1
+            while pos < len(content) and (content[pos].isalnum() or content[pos] in "_$"):
+                pos += 1
+            previous = content[start:pos]
+            yield "word", previous
+        else:
+            yield "symbol", char
+            previous = char
+            pos += 1
+
+
 def config_technology(path: str, content: str) -> list[Evidence]:
     name = PurePosixPath(path).name
     for prefix, (package, label) in CONFIG_TECH.items():
-        if name.startswith(prefix + ".") and re.search(
-            r"""(?:from\s*|require\s*\(\s*|import\s*)['"]""" + re.escape(package) + r"""['"]""",
-            content,
-        ):
-            return [Evidence(label, path, f"configuration imports {package}")]
+        if not name.startswith(prefix + "."):
+            continue
+        previous: list[tuple[str, str]] = []
+        importing = False
+        for kind, value in config_tokens(content):
+            if kind == "word" and value == "import":
+                importing = True
+            elif kind == "string":
+                specifier = bool(
+                    previous and previous[-1] in {("word", "import"), ("word", "from")}
+                )
+                if value == package and (
+                    importing
+                    and specifier
+                    or previous[-3:] == [("symbol", "="), ("word", "require"), ("symbol", "(")]
+                ):
+                    return [Evidence(label, path, f"configuration imports {package}")]
+                if specifier:
+                    importing = False
+            elif (kind, value) in {
+                ("symbol", ";"),
+                ("symbol", "="),
+                ("word", "const"),
+                ("word", "let"),
+                ("word", "var"),
+                ("word", "export"),
+            }:
+                importing = False
+            previous.append((kind, value))
+            if len(previous) > 3:
+                previous.pop(0)
     return []
 
 
 def test_indicators(path: str) -> list[Evidence]:
     p = PurePosixPath(path)
+    if language(path) is None:
+        return []
     name = p.name.lower()
     found = []
     if any(
@@ -77,7 +175,18 @@ def test_indicators(path: str) -> list[Evidence]:
     ):
         found.append(Evidence("test directory", path, "file under a conventional test directory"))
     if name.startswith("test_") or name.endswith(
-        ("_test.py", "_test.go", ".test.js", ".test.ts", ".spec.js", ".spec.ts")
+        (
+            "_test.py",
+            "_test.go",
+            ".test.js",
+            ".test.ts",
+            ".test.jsx",
+            ".test.tsx",
+            ".spec.js",
+            ".spec.ts",
+            ".spec.jsx",
+            ".spec.tsx",
+        )
     ):
         found.append(Evidence("test file", path, "conventional test filename"))
     return found
@@ -102,7 +211,7 @@ def entry_candidates(path: str, content: str, tree: ast.Module | None) -> list[E
     }:
         found.append(Evidence("candidate", path, "conventional filename"))
     if tree:
-        for node in ast.walk(tree):
+        for node in tree.body:
             if (
                 isinstance(node, ast.If)
                 and isinstance(node.test, ast.Compare)
@@ -114,21 +223,23 @@ def entry_candidates(path: str, content: str, tree: ast.Module | None) -> list[E
                 and isinstance(node.test.comparators[0], ast.Constant)
                 and node.test.comparators[0].value == "__main__"
             ):
-                found.append(
-                    Evidence("candidate", path, f"Python main guard at line {node.lineno}")
-                )
+                detail = f"Python main guard at line {node.lineno}"
+                if found:
+                    found[0].detail += f", {detail}"
+                else:
+                    found.append(Evidence("candidate", path, detail))
                 break
     if name == "pyproject.toml":
         obj = tomllib.loads(content)
         scripts = obj.get("project", {}).get("scripts", {})
-        for key in scripts:
-            if IDENTIFIER.fullmatch(key):
+        for key, target in scripts.items():
+            if IDENTIFIER.fullmatch(key) and isinstance(target, str) and target.strip():
                 found.append(Evidence("candidate", path, f"project script {key}"))
     elif name == "package.json":
         scripts = json.loads(content).get("scripts", {})
         if isinstance(scripts, dict):
             for key in ("start", "dev", "serve"):
-                if key in scripts:
+                if isinstance(scripts.get(key), str) and scripts[key].strip():
                     found.append(Evidence("candidate", path, f"package script {key}"))
     return found
 

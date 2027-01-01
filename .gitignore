@@ -3,7 +3,12 @@ venv/
 .idea/
 .vscode/
 .codex/
-.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/repo-xray/
+.agents/skills/repo-xray/*
+!.agents/skills/repo-xray/SKILL.md
 __pycache__/
 *.py[cod]
 *.egg-info/

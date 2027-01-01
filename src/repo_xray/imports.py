@@ -40,8 +40,15 @@ def analyze_imports(trees: dict[str, ast.Module]) -> ImportAnalysis:
                     base = ".".join(part for part in (base, node.module) if part)
                 else:
                     base = node.module or ""
-                targets.append(base)
-                targets.extend(f"{base}.{alias.name}" for alias in node.names if alias.name != "*")
+                for alias in node.names:
+                    child = f"{base}.{alias.name}"
+                    # A plain module cannot contain a submodule, even if a
+                    # same-named directory also appears in the inventory.
+                    base_path = modules.get(base)
+                    can_contain_child = (
+                        base_path is None or PurePosixPath(base_path).name == "__init__.py"
+                    )
+                    targets.append(child if can_contain_child and child in modules else base)
             for target in targets:
                 if (
                     target in modules

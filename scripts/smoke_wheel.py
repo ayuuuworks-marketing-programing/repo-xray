@@ -24,7 +24,7 @@ def verify(command: Path, env: dict[str, str]) -> None:
     report = json.loads(run([str(command), "report", ".", "--format", "json"], env))
     assert report["imports"]["circular_status"] == "Checked"
     assert report["schema_version"] == "1.0"
-    assert "repo-xray 0.1.1" in run([str(command), "--version"], env)
+    assert "repo-xray 0.1.2" in run([str(command), "--version"], env)
 
 
 def main() -> None:
