@@ -99,6 +99,13 @@ def scan_view(console: Console, result: ScanResult) -> None:
         ("Modules",),
         [(", ".join(group),) for group in result.imports.cycles],
     )
+    console.print(
+        Text(
+            f"Circular imports  ·  {result.imports.circular_status}"
+            f"  ·  {len(result.imports.cycles)} cyclic groups"
+        )
+    )
+    console.print(Text(f"Git history  ·  {result.history.status}  ·  {result.history.detail}"))
     table(
         console, "Skipped paths", ("Path", "Reason"), [(s.path, s.reason) for s in result.skipped]
     )

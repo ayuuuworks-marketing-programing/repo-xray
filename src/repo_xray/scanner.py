@@ -20,6 +20,7 @@ from repo_xray.detection import (
     technologies,
     test_indicators,
 )
+from repo_xray.history import inspect_history
 from repo_xray.imports import analyze_imports
 from repo_xray.languages import language, language_counts
 from repo_xray.models import FileRecord, Finding, ScanConfig, ScanResult, Skipped
@@ -153,6 +154,7 @@ def scan(
         tests=tests,
         health=health,
         imports=imports,
+        history=inspect_history(root),
         skipped=sorted(skipped, key=lambda item: (item.path, item.reason)),
         coverage={
             "files_discovered": inventory.discovered_files,

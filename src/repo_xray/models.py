@@ -55,9 +55,17 @@ class FileRecord:
 
 @dataclass
 class ImportAnalysis:
+    circular_status: str = "Not checked"
     modules: dict[str, str] = field(default_factory=dict)
     edges: list[tuple[str, str]] = field(default_factory=list)
     cycles: list[list[str]] = field(default_factory=list)
+
+
+@dataclass
+class HistoryAnalysis:
+    status: str = "Not checked"
+    head: str | None = None
+    detail: str = ""
 
 
 @dataclass
@@ -76,6 +84,7 @@ class ScanResult:
     tests: list[Evidence]
     health: list[Finding]
     imports: ImportAnalysis
+    history: HistoryAnalysis
     skipped: list[Skipped]
     coverage: dict[str, int]
     limitations: list[str]

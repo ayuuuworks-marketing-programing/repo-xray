@@ -65,6 +65,8 @@ def test_link_safety(tmp_path):
         (root / "linked").symlink_to(outside, target_is_directory=True)
         (root / "file.py").symlink_to(outside / "private.py")
     except OSError as exc:
+        if os.environ.get("REPO_XRAY_REQUIRE_SYMLINK") == "1":
+            pytest.fail(f"CI requires symlink coverage: {exc}")
         pytest.skip(f"OS does not permit creating symlinks: {exc}")
     result = scanner.scan(root)
     assert not result.files

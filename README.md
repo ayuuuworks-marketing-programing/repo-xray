@@ -16,6 +16,39 @@ and health indicators into one terminal view or portable report.
 - Inspect static local Python imports and potential cyclic groups.
 - Export versioned JSON or Markdown with evidence, skipped paths and coverage.
 
+## Quick Start
+
+Install Python 3.12 or newer and pipx, then install the CLI:
+
+```sh
+pipx install "git+https://github.com/ayuuuworks-marketing-programing/repo-xray.git"
+repo-xray .
+```
+
+To install a locally built wheel:
+
+```sh
+pipx install path/to/repo_xray-0.1.1-py3-none-any.whl
+```
+
+If the command is unavailable after installation, run `pipx ensurepath` and
+restart your terminal. The scanner works offline after installation. It requires
+no account, API key, database or server.
+
+### Windows launcher fallback
+
+If Windows Application Control blocks the generated `repo-xray.exe` launcher,
+use the Python module from the environment where REPO-XRAY is installed.
+For a regular virtual environment, activate it and run
+`python -m repo_xray .`. For a default pipx installation, use PowerShell:
+
+```powershell
+$venvs = pipx environment --value PIPX_LOCAL_VENVS
+& "$venvs\repo-xray\Scripts\python.exe" -m repo_xray .
+```
+
+If organizational policy also blocks the interpreter, contact your administrator.
+
 ## Installation
 
 Python 3.12 or newer is required. Install directly from the repository:
@@ -33,7 +66,7 @@ pipx install "git+https://github.com/ayuuuworks-marketing-programing/repo-xray.g
 For development, clone the repository, create and activate a virtual environment,
 then run `python -m pip install -e ".[dev]"`.
 
-## Quick start
+## Usage
 
 ```sh
 repo-xray .
@@ -60,7 +93,7 @@ The following is an abbreviated example of the terminal layout. Values depend on
 the repository being scanned.
 
 ```text
-REPO-XRAY  v0.1.0
+REPO-XRAY  v0.1.1
 my-project  ·  See through your codebase.
 
 Languages
@@ -97,6 +130,11 @@ sensitive filenames are excluded, and file reads are size bounded. Local
 file at the requested destination. Reports contain relative paths and dependency
 names, which may themselves be sensitive. Review reports before sharing.
 
+Git is optional. When Git is available, the scanner reads the local HEAD
+reference when possible. It never runs Git commands or contacts remotes. Missing
+Git, unsupported worktrees and unreadable references are reported as `Not checked`.
+The HEAD reference is not a verification of the commit object or full history.
+
 The scanner checks paths before access. A repository being modified concurrently
 can still produce inconsistent results. Avoid scanning hostile, actively changing
 directories where filesystem race protection is required.
@@ -116,6 +154,8 @@ temporary repositories and exercise the CLI, parsing and safety behavior.
   Tests are never run by the scanner.
 - Python imports are static. Dynamic imports, custom import paths and runtime
   conditions are not resolved. Cyclic groups may include type-checking imports.
+- Circular-import status is `Not checked` when no unambiguous Python modules
+  were available for analysis.
 - Non-Python comment detection uses line-based heuristics. Python comments use
   tokenization.
 - Pruned directories are not enumerated. Coverage counts encountered regular
@@ -132,6 +172,8 @@ python -m pytest
 python -m ruff check .
 python -m ruff format --check .
 python -m build
+# With pipx installed, exercise the wheel in fresh environments
+python scripts/smoke_wheel.py
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance and
