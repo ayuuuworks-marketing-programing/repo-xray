@@ -10,10 +10,12 @@ from rich.text import Text
 from rich.tree import Tree
 
 from repo_xray.models import ScanResult
+from repo_xray.terminal import ascii_text
 
 
 def safe(value: object) -> str:
-    return "".join(c if c.isprintable() else " " for c in str(value))
+    # Rich must measure the escaped text, including the extra characters in \xNN.
+    return ascii_text("".join(c if c.isprintable() else " " for c in str(value)))
 
 
 def table(console: Console, title: str, headers: tuple[str, ...], rows: list[tuple]) -> None:

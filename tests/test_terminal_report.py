@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 
+from repo_xray.rendering import safe
 from repo_xray.scanner import scan
 
 
@@ -10,7 +11,7 @@ def test_non_utf8_console_is_ascii(tmp_path):
     root = tmp_path / "café"
     root.mkdir()
     (root / "naïve.py").write_text("# TODO: check\n", encoding="utf-8")
-    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "NO_COLOR": "1"}
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "NO_COLOR": "1", "COLUMNS": "80"}
     result = subprocess.run(
         [sys.executable, "-m", "repo_xray", "scan", str(root)],
         env=env,
@@ -20,7 +21,22 @@ def test_non_utf8_console_is_ascii(tmp_path):
     output = result.stdout.decode("ascii")
     assert "REPO-XRAY" in output
     assert r"caf\xe9" in output
+    assert r"na\xefve.py" in output
+    assert "TODO" in output
     assert b"\xb7" not in result.stdout
+    report = subprocess.check_output(
+        [sys.executable, "-m", "repo_xray", "scan", str(root), "--json"], env=env
+    )
+    data = json.loads(report)
+    assert data["project"] == "café"
+    assert [f["path"] for f in data["files"]] == ["naïve.py"]
+    assert data["health"][0]["path"] == "naïve.py"
+
+
+def test_ascii_presentation_is_idempotent():
+    escaped = safe("naïve.py")
+    assert escaped == r"na\xefve.py"
+    assert safe(escaped) == escaped
 
 
 def test_entry_points_deduplicate_by_file(tmp_path):
