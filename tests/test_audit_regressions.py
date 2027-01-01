@@ -90,6 +90,8 @@ def test_config_import_forms_and_quoted_comments():
         "import {\n  defineConfig,\n  loadEnv\n} from 'vite';",
         "module.exports = require('vite').defineConfig({});",
         "const vite = require('vite');",
+        """const quote = /["']/;\nimport { defineConfig } from 'vite';""",
+        "const ratio = 10 / 2;\nimport { 'defineConfig' as defineConfig } from 'vite';",
     ):
         assert config_technology("vite.config.ts", source)[0].name == "Vite"
     for source in (
@@ -97,6 +99,7 @@ def test_config_import_forms_and_quoted_comments():
         "const text = \"import 'vite'\";",
         "const text = `import 'vite'`;",
         "import 'vite",
+        """const pattern = /import 'vite'/;""",
     ):
         assert not config_technology("vite.config.ts", source)
 

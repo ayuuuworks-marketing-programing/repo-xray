@@ -61,6 +61,7 @@ def technologies(dependencies: list[Dependency]) -> list[Evidence]:
 def config_tokens(content: str) -> Iterator[tuple[str, str]]:
     """Tokenize the JS syntax needed for config imports in a single pass."""
     pos = 0
+    previous = ""
     while pos < len(content):
         char = content[pos]
         if char.isspace():
@@ -71,6 +72,31 @@ def config_tokens(content: str) -> Iterator[tuple[str, str]]:
         elif content.startswith("/*", pos):
             end = content.find("*/", pos + 2)
             pos = len(content) if end < 0 else end + 2
+        elif char == "/" and previous in {"", "=", "(", ":", ",", "!", "return"}:
+            # A slash in expression position can start a regex literal.
+            end = pos + 1
+            in_class = False
+            while end < len(content) and content[end] not in "\r\n":
+                if content[end] == "\\":
+                    end += 2
+                    continue
+                if content[end] == "[":
+                    in_class = True
+                elif content[end] == "]":
+                    in_class = False
+                elif content[end] == "/" and not in_class:
+                    break
+                end += 1
+            if end < len(content) and content[end] == "/":
+                pos = end + 1
+                while pos < len(content) and content[pos].isalpha():
+                    pos += 1
+                previous = "literal"
+                yield "literal", "regex"
+            else:
+                pos += 1
+                previous = char
+                yield "symbol", char
         elif char in "\"'`":
             start = pos + 1
             pos = start
@@ -80,14 +106,17 @@ def config_tokens(content: str) -> Iterator[tuple[str, str]]:
             if char != "`" and pos < len(content):
                 yield "string", content[start:pos]
             pos += 1
+            previous = "literal"
         elif char.isalnum() or char in "_$":
             start = pos
             pos += 1
             while pos < len(content) and (content[pos].isalnum() or content[pos] in "_$"):
                 pos += 1
-            yield "word", content[start:pos]
+            previous = content[start:pos]
+            yield "word", previous
         else:
             yield "symbol", char
+            previous = char
             pos += 1
 
 
@@ -102,14 +131,17 @@ def config_technology(path: str, content: str) -> list[Evidence]:
             if kind == "word" and value == "import":
                 importing = True
             elif kind == "string":
+                specifier = bool(
+                    previous and previous[-1] in {("word", "import"), ("word", "from")}
+                )
                 if value == package and (
                     importing
-                    and previous
-                    and previous[-1] in {("word", "import"), ("word", "from")}
+                    and specifier
                     or previous[-3:] == [("symbol", "="), ("word", "require"), ("symbol", "(")]
                 ):
                     return [Evidence(label, path, f"configuration imports {package}")]
-                importing = False
+                if specifier:
+                    importing = False
             elif (kind, value) in {
                 ("symbol", ";"),
                 ("symbol", "="),
