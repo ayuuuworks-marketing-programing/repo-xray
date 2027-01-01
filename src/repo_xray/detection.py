@@ -114,9 +114,11 @@ def entry_candidates(path: str, content: str, tree: ast.Module | None) -> list[E
                 and isinstance(node.test.comparators[0], ast.Constant)
                 and node.test.comparators[0].value == "__main__"
             ):
-                found.append(
-                    Evidence("candidate", path, f"Python main guard at line {node.lineno}")
-                )
+                detail = f"Python main guard at line {node.lineno}"
+                if found:
+                    found[0].detail += f", {detail}"
+                else:
+                    found.append(Evidence("candidate", path, detail))
                 break
     if name == "pyproject.toml":
         obj = tomllib.loads(content)

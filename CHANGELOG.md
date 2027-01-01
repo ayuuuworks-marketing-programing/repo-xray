@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- Render terminal output using ASCII, including on non-UTF-8 consoles.
+- Combine entry-point evidence for the same Python file.
+- Group test indicators in the terminal while preserving full JSON detail.
+
 ## 0.1.1
 
 - Report circular-import status explicitly in terminal and structured reports.

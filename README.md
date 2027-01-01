@@ -28,18 +28,18 @@ repo-xray .
 To install a locally built wheel:
 
 ```sh
-pipx install path/to/repo_xray-0.1.1-py3-none-any.whl
+pipx install path/to/repo_xray-0.1.2-py3-none-any.whl
 ```
 
 If the command is unavailable after installation, run `pipx ensurepath` and
 restart your terminal. The scanner works offline after installation. It requires
 no account, API key, database or server.
 
-The GitHub install command uses the default branch. To try the proposed
-0.1.1 changes before they merge, install the review branch explicitly:
+The GitHub install command uses the default branch. To install the released
+0.1.1 version explicitly, use the tag:
 
 ```sh
-pipx install "git+https://github.com/ayuuuworks-marketing-programing/repo-xray.git@release/0.1.1"
+pipx install "git+https://github.com/ayuuuworks-marketing-programing/repo-xray.git@v0.1.1"
 ```
 
 ### Windows launcher fallback
@@ -81,6 +81,7 @@ repo-xray scan path/to/project
 repo-xray tree path/to/project
 repo-xray stats path/to/project
 repo-xray report path/to/project --format json
+repo-xray path/to/project --json
 repo-xray report path/to/project --format markdown --output report.md
 repo-xray report path/to/project --format json --output report.json
 repo-xray --version
@@ -94,14 +95,18 @@ bound reads. Depth 0 scans root files and records immediate directories.
 Use `--no-gitignore` to disable local ignore files. Report output files must be new;
 existing files are never overwritten.
 
+Terminal test indicators are grouped by kind and directory. Use `--json` for
+the full per-file evidence. Terminal output uses ASCII, with non-ASCII path
+characters escaped.
+
 ### Example view
 
 The following is an abbreviated example of the terminal layout. Values depend on
 the repository being scanned.
 
 ```text
-REPO-XRAY  v0.1.1
-my-project  ·  See through your codebase.
+REPO-XRAY  v0.1.2
+my-project  |  See through your codebase.
 
 Languages
   Language     Files   Share
