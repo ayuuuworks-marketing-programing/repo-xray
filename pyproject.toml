@@ -5,18 +5,22 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "repo-xray"
 version = "0.1.1"
-description = "A codebase intelligence CLI for exploring repository structure and health."
+description = "A read-only, local-first CLI for repository structure, dependencies, Python imports and code-health reports."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{name = "AyuuuWorks"}]
-keywords = ["cli", "repository", "code-analysis", "developer-tools"]
+keywords = [
+  "repository-analysis", "codebase-analysis", "software-architecture", "dependency-analysis",
+  "static-analysis", "code-health", "python-cli", "developer-tools",
+]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.14",
   "Topic :: Software Development :: Quality Assurance",
 ]
 dependencies = ["typer>=0.12,<1", "rich>=13,<16", "pathspec>=0.12,<1"]
@@ -25,8 +29,11 @@ dependencies = ["typer>=0.12,<1", "rich>=13,<16", "pathspec>=0.12,<1"]
 dev = ["pytest>=8,<10", "ruff>=0.9,<1", "build>=1.2,<2"]
 
 [project.urls]
+Homepage = "https://github.com/ayuuuworks-marketing-programing/repo-xray"
+Documentation = "https://github.com/ayuuuworks-marketing-programing/repo-xray#readme"
 Repository = "https://github.com/ayuuuworks-marketing-programing/repo-xray"
 Issues = "https://github.com/ayuuuworks-marketing-programing/repo-xray/issues"
+Changelog = "https://github.com/ayuuuworks-marketing-programing/repo-xray/blob/main/CHANGELOG.md"
 
 [project.scripts]
 repo-xray = "repo_xray.cli:main"

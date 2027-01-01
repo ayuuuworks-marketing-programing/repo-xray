@@ -2,6 +2,10 @@
 
 **See through your codebase.**
 
+[![Release checks](https://github.com/ayuuuworks-marketing-programing/repo-xray/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ayuuuworks-marketing-programing/repo-xray/actions/workflows/tests.yml)
+[![Latest release](https://img.shields.io/github/v/release/ayuuuworks-marketing-programing/repo-xray)](https://github.com/ayuuuworks-marketing-programing/repo-xray/releases/latest)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 REPO-XRAY is a read-only codebase intelligence CLI for exploring unfamiliar
 repositories. It brings file structure, declared dependencies, likely entry points
 and health indicators into one terminal view or portable report.
@@ -101,17 +105,32 @@ the repository being scanned.
 
 ```text
 REPO-XRAY  v0.1.1
-my-project  ·  See through your codebase.
+repo-xray  ·  See through your codebase.
 
 Languages
-  Language     Files   Share
-  Python           8   80.0%
-  TypeScript       2   20.0%
++---------------------------+
+| Language | Files | Share  |
+|----------+-------+--------|
+| Python   | 7     | 100.0% |
++---------------------------+
 
 Technologies
-  Technology   Manifest         Evidence
-  FastAPI      pyproject.toml   dependency fastapi
++-------------------------------------------------+
+| Technology | Manifest       | Evidence          |
+|------------+----------------+-------------------|
+| pytest     | pyproject.toml | dependency pytest |
++-------------------------------------------------+
 ```
+
+This excerpt was captured with `repo-xray . --depth 1` in this repository.
+
+## Agent Skills
+
+Developers use Repo-Xray directly as a CLI. AI agents use the same CLI through
+the [Agent Skill](.agents/skills/repo-xray/SKILL.md). The identical
+[Claude Code copy](.claude/skills/repo-xray/SKILL.md) is also included.
+See [installation and invocation instructions](docs/agent-skill.md) for
+Codex, Antigravity and Claude Code.
 
 ## Supported languages
 
