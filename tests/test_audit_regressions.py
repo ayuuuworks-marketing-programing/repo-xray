@@ -1,5 +1,7 @@
 import ast
 import io
+import subprocess
+import sys
 
 from rich.progress import BarColumn, Progress
 
@@ -80,6 +82,52 @@ def test_config_comments_are_not_framework_evidence():
     assert (
         config_technology("vite.config.ts", "import { defineConfig } from 'vite'")[0].name == "Vite"
     )
+
+
+def test_config_import_forms_and_quoted_comments():
+    for source in (
+        "const files = ['src/**'];\nimport { defineConfig } from 'vite';",
+        "import {\n  defineConfig,\n  loadEnv\n} from 'vite';",
+        "module.exports = require('vite').defineConfig({});",
+        "const vite = require('vite');",
+    ):
+        assert config_technology("vite.config.ts", source)[0].name == "Vite"
+    for source in (
+        "// import 'vite'\n/* import 'vite' */",
+        "const text = \"import 'vite'\";",
+        "const text = `import 'vite'`;",
+        "import 'vite",
+    ):
+        assert not config_technology("vite.config.ts", source)
+
+
+def test_config_long_whitespace_finishes():
+    # A subprocess timeout keeps a future pathological regex from hanging pytest.
+    subprocess.run(
+        [
+            sys.executable,
+            "-P",
+            "-c",
+            "from repo_xray.detection import config_technology; "
+            "assert not config_technology('vite.config.ts', "
+            "'const ' + ' ' * 100_000 + 'config = {};')",
+        ],
+        check=True,
+        timeout=15,
+    )
+
+
+def test_plain_module_cannot_contain_a_submodule():
+    result = analyze_imports(
+        {
+            "a.py": ast.parse("b = 42"),
+            "a/b.py": ast.parse(""),
+            "consumer.py": ast.parse("from a import b"),
+            "ns/child.py": ast.parse(""),
+            "other.py": ast.parse("from ns import child"),
+        }
+    )
+    assert result.edges == [("consumer", "a"), ("other", "ns.child")]
 
 
 def test_nested_main_guard_is_not_an_entry_point():

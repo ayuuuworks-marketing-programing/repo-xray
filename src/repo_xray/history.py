@@ -33,8 +33,10 @@ def inspect_history(root: Path) -> HistoryAnalysis:
         head = read(git_dir / "HEAD")
         if head.startswith("ref: "):
             ref = head.removeprefix("ref: ").strip()
-            if not REF.fullmatch(ref) or any(
-                not p or p.startswith(".") or p.endswith((".", ".lock")) for p in ref.split("/")
+            if (
+                not REF.fullmatch(ref)
+                or ref.endswith(".")
+                or any(not p or p.startswith(".") or p.endswith(".lock") for p in ref.split("/"))
             ):
                 return HistoryAnalysis(detail="Invalid local HEAD reference")
             try:

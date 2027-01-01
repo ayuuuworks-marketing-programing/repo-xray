@@ -6,6 +6,7 @@ import json
 import re
 import tokenize
 import tomllib
+from collections.abc import Iterator
 from pathlib import PurePosixPath
 
 from repo_xray.languages import language
@@ -57,31 +58,70 @@ def technologies(dependencies: list[Dependency]) -> list[Evidence]:
     return sorted(found, key=lambda e: (e.name, e.path, e.detail))
 
 
+def config_tokens(content: str) -> Iterator[tuple[str, str]]:
+    """Tokenize the JS syntax needed for config imports in a single pass."""
+    pos = 0
+    while pos < len(content):
+        char = content[pos]
+        if char.isspace():
+            pos += 1
+        elif content.startswith("//", pos):
+            end = content.find("\n", pos + 2)
+            pos = len(content) if end < 0 else end + 1
+        elif content.startswith("/*", pos):
+            end = content.find("*/", pos + 2)
+            pos = len(content) if end < 0 else end + 2
+        elif char in "\"'`":
+            start = pos + 1
+            pos = start
+            while pos < len(content) and content[pos] != char:
+                pos += 2 if content[pos] == "\\" else 1
+            # Template literals are skipped, including their contents.
+            if char != "`" and pos < len(content):
+                yield "string", content[start:pos]
+            pos += 1
+        elif char.isalnum() or char in "_$":
+            start = pos
+            pos += 1
+            while pos < len(content) and (content[pos].isalnum() or content[pos] in "_$"):
+                pos += 1
+            yield "word", content[start:pos]
+        else:
+            yield "symbol", char
+            pos += 1
+
+
 def config_technology(path: str, content: str) -> list[Evidence]:
     name = PurePosixPath(path).name
-    if not any(name.startswith(prefix + ".") for prefix in CONFIG_TECH):
-        return []
-    # Avoid a backtracking regex on large files with unterminated comments.
-    parts = []
-    pos = 0
-    while (start := content.find("/*", pos)) >= 0:
-        parts.append(content[pos:start])
-        end = content.find("*/", start + 2)
-        if end < 0:
-            pos = len(content)
-            break
-        pos = end + 2
-    parts.append(content[pos:])
-    code = "".join(parts)
     for prefix, (package, label) in CONFIG_TECH.items():
-        if name.startswith(prefix + ".") and re.search(
-            r"""(?m)^\s*(?:import\s+(?:[^;\n]*?\sfrom\s*)?|"""
-            r"""(?:const|let|var)\s+[^=\n]+\s*=\s*require\s*\(\s*)['"]"""
-            + re.escape(package)
-            + r"""['"]""",
-            code,
-        ):
-            return [Evidence(label, path, f"configuration imports {package}")]
+        if not name.startswith(prefix + "."):
+            continue
+        previous: list[tuple[str, str]] = []
+        importing = False
+        for kind, value in config_tokens(content):
+            if kind == "word" and value == "import":
+                importing = True
+            elif kind == "string":
+                if value == package and (
+                    importing
+                    and previous
+                    and previous[-1] in {("word", "import"), ("word", "from")}
+                    or previous[-3:] == [("symbol", "="), ("word", "require"), ("symbol", "(")]
+                ):
+                    return [Evidence(label, path, f"configuration imports {package}")]
+                importing = False
+            elif (kind, value) in {
+                ("symbol", ";"),
+                ("symbol", "="),
+                ("word", "const"),
+                ("word", "let"),
+                ("word", "var"),
+                ("word", "export"),
+            }:
+                importing = False
+            previous.append((kind, value))
+            if len(previous) > 3:
+                previous.pop(0)
     return []
 
 

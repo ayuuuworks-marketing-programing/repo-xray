@@ -8,6 +8,7 @@
 
 - Harden descriptor-relative traversal on supported systems and bound nonblocking file opens.
 - Correct package import cycles, manifest validation and test-file classification.
+- Recognize multiline and CommonJS configuration imports with bounded scanning.
 - Honor Python source encoding declarations and escape Markdown table content.
 - Preserve long paths and progress-bar width in terminal reports.
 - Render terminal output using ASCII, including on non-UTF-8 consoles.
