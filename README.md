@@ -35,6 +35,13 @@ If the command is unavailable after installation, run `pipx ensurepath` and
 restart your terminal. The scanner works offline after installation. It requires
 no account, API key, database or server.
 
+The GitHub install command uses the default branch. To try the proposed
+0.1.1 changes before they merge, install the review branch explicitly:
+
+```sh
+pipx install "git+https://github.com/ayuuuworks-marketing-programing/repo-xray.git@release/0.1.1"
+```
+
 ### Windows launcher fallback
 
 If Windows Application Control blocks the generated `repo-xray.exe` launcher,
