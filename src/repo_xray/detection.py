@@ -62,6 +62,7 @@ def config_tokens(content: str) -> Iterator[tuple[str, str]]:
     """Tokenize the JS syntax needed for config imports in a single pass."""
     pos = 0
     previous = ""
+    regex_failure_end = 0
     while pos < len(content):
         char = content[pos]
         if char.isspace():
@@ -72,7 +73,11 @@ def config_tokens(content: str) -> Iterator[tuple[str, str]]:
         elif content.startswith("/*", pos):
             end = content.find("*/", pos + 2)
             pos = len(content) if end < 0 else end + 2
-        elif char == "/" and previous in {"", "=", "(", ":", ",", "!", "return"}:
+        elif (
+            char == "/"
+            and pos >= regex_failure_end
+            and previous in {"", "=", "(", ":", ",", "!", "return"}
+        ):
             # A slash in expression position can start a regex literal.
             end = pos + 1
             in_class = False
@@ -94,6 +99,8 @@ def config_tokens(content: str) -> Iterator[tuple[str, str]]:
                 previous = "literal"
                 yield "literal", "regex"
             else:
+                # Do not rescan this unterminated line for every subsequent slash.
+                regex_failure_end = end
                 pos += 1
                 previous = char
                 yield "symbol", char

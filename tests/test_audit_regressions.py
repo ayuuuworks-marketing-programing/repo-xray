@@ -113,7 +113,9 @@ def test_config_long_whitespace_finishes():
             "-c",
             "from repo_xray.detection import config_technology; "
             "assert not config_technology('vite.config.ts', "
-            "'const ' + ' ' * 100_000 + 'config = {};')",
+            "'const ' + ' ' * 100_000 + 'config = {};'); "
+            "assert config_technology('vite.config.ts', '/[= ' * 20_000 + "
+            "chr(10) + \"import 'vite';\")",
         ],
         check=True,
         timeout=15,
