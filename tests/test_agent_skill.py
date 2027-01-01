@@ -1,7 +1,10 @@
 """Validate the two copies of the portable Agent Skill."""
 
 import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,7 +53,9 @@ def test_portable_skill() -> None:
     for instruction in (
         "repo-xray --version",
         "repo-xray --help",
-        "python -m repo_xray",
+        "python -P -m repo_xray",
+        "python -P -m pip install",
+        "implicitly prepending the current directory",
         "repo-xray scan",
         "repo-xray tree",
         "repo-xray stats",
@@ -64,3 +69,42 @@ def test_portable_skill() -> None:
         "Never claim",
     ):
         assert instruction in body
+    assert "python -m repo_xray" not in body
+    assert "python -m pip install" not in body
+
+
+def test_safe_python_module_resolution(tmp_path: Path) -> None:
+    # Disable site packages so the safe invocation cannot find an installed copy.
+    (tmp_path / "repo_xray.py").write_text("print('LOCAL_MARKER')\n", encoding="utf-8")
+    env = os.environ.copy()
+    for key in ("PYTHONPATH", "PYTHONSAFEPATH", "PYTHONHOME"):
+        env.pop(key, None)
+    normal = subprocess.run(
+        [sys.executable, "-S", "-m", "repo_xray"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert normal.stdout.strip() == "LOCAL_MARKER"
+    safe = subprocess.run(
+        [sys.executable, "-P", "-S", "-m", "repo_xray"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert safe.returncode != 0
+    assert "No module named repo_xray" in safe.stderr
+    assert "LOCAL_MARKER" not in safe.stdout
+    paths = json.loads(
+        subprocess.check_output(
+            [sys.executable, "-P", "-S", "-c", "import json, sys; print(json.dumps(sys.path))"],
+            cwd=tmp_path,
+            env=env,
+            text=True,
+        )
+    )
+    assert "" not in paths
+    assert tmp_path.resolve() not in {Path(path).resolve() for path in paths}
