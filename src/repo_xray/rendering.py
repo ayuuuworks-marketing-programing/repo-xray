@@ -26,7 +26,7 @@ def table(console: Console, title: str, headers: tuple[str, ...], rows: list[tup
         title=title, title_justify="left", header_style="bold cyan", show_lines=False, box=box.ASCII
     )
     for header in headers:
-        view.add_column(header)
+        view.add_column(header, overflow="fold")
     for row in rows:
         view.add_row(*(Text(safe(v)) for v in row))
     console.print(view)

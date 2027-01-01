@@ -142,6 +142,10 @@ sensitive filenames are excluded, and file reads are size bounded. Local
 file at the requested destination. Reports contain relative paths and dependency
 names, which may themselves be sensitive. Review reports before sharing.
 
+Python source encoding declarations are respected. Other text files are read
+as UTF-8. On systems supporting descriptor-relative access, traversal opens
+directory components without following links.
+
 Git is optional. When Git is available, the scanner reads the local HEAD
 reference when possible. It never runs Git commands or contacts remotes. Missing
 Git, unsupported worktrees and unreadable references are reported as `Not checked`.

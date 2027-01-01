@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from rich.console import Console, ConsoleOptions, ConsoleRenderable, RichCast
 from rich.segment import Segment
 
-_GUIDES = str.maketrans({"├": "+", "└": "\\", "─": "-", "│": "|"})
+_GUIDES = str.maketrans({"├": "+", "└": "\\", "─": "-", "│": "|", "━": "-", "╸": "-", "╺": "-"})
 
 
 def ascii_text(text: str) -> str:
