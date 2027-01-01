@@ -59,10 +59,27 @@ def technologies(dependencies: list[Dependency]) -> list[Evidence]:
 
 def config_technology(path: str, content: str) -> list[Evidence]:
     name = PurePosixPath(path).name
+    if not any(name.startswith(prefix + ".") for prefix in CONFIG_TECH):
+        return []
+    # Avoid a backtracking regex on large files with unterminated comments.
+    parts = []
+    pos = 0
+    while (start := content.find("/*", pos)) >= 0:
+        parts.append(content[pos:start])
+        end = content.find("*/", start + 2)
+        if end < 0:
+            pos = len(content)
+            break
+        pos = end + 2
+    parts.append(content[pos:])
+    code = "".join(parts)
     for prefix, (package, label) in CONFIG_TECH.items():
         if name.startswith(prefix + ".") and re.search(
-            r"""(?:from\s*|require\s*\(\s*|import\s*)['"]""" + re.escape(package) + r"""['"]""",
-            content,
+            r"""(?m)^\s*(?:import\s+(?:[^;\n]*?\sfrom\s*)?|"""
+            r"""(?:const|let|var)\s+[^=\n]+\s*=\s*require\s*\(\s*)['"]"""
+            + re.escape(package)
+            + r"""['"]""",
+            code,
         ):
             return [Evidence(label, path, f"configuration imports {package}")]
     return []
@@ -70,6 +87,8 @@ def config_technology(path: str, content: str) -> list[Evidence]:
 
 def test_indicators(path: str) -> list[Evidence]:
     p = PurePosixPath(path)
+    if language(path) is None:
+        return []
     name = p.name.lower()
     found = []
     if any(
@@ -77,7 +96,18 @@ def test_indicators(path: str) -> list[Evidence]:
     ):
         found.append(Evidence("test directory", path, "file under a conventional test directory"))
     if name.startswith("test_") or name.endswith(
-        ("_test.py", "_test.go", ".test.js", ".test.ts", ".spec.js", ".spec.ts")
+        (
+            "_test.py",
+            "_test.go",
+            ".test.js",
+            ".test.ts",
+            ".test.jsx",
+            ".test.tsx",
+            ".spec.js",
+            ".spec.ts",
+            ".spec.jsx",
+            ".spec.tsx",
+        )
     ):
         found.append(Evidence("test file", path, "conventional test filename"))
     return found
@@ -102,7 +132,7 @@ def entry_candidates(path: str, content: str, tree: ast.Module | None) -> list[E
     }:
         found.append(Evidence("candidate", path, "conventional filename"))
     if tree:
-        for node in ast.walk(tree):
+        for node in tree.body:
             if (
                 isinstance(node, ast.If)
                 and isinstance(node.test, ast.Compare)
@@ -114,21 +144,23 @@ def entry_candidates(path: str, content: str, tree: ast.Module | None) -> list[E
                 and isinstance(node.test.comparators[0], ast.Constant)
                 and node.test.comparators[0].value == "__main__"
             ):
-                found.append(
-                    Evidence("candidate", path, f"Python main guard at line {node.lineno}")
-                )
+                detail = f"Python main guard at line {node.lineno}"
+                if found:
+                    found[0].detail += f", {detail}"
+                else:
+                    found.append(Evidence("candidate", path, detail))
                 break
     if name == "pyproject.toml":
         obj = tomllib.loads(content)
         scripts = obj.get("project", {}).get("scripts", {})
-        for key in scripts:
-            if IDENTIFIER.fullmatch(key):
+        for key, target in scripts.items():
+            if IDENTIFIER.fullmatch(key) and isinstance(target, str) and target.strip():
                 found.append(Evidence("candidate", path, f"project script {key}"))
     elif name == "package.json":
         scripts = json.loads(content).get("scripts", {})
         if isinstance(scripts, dict):
             for key in ("start", "dev", "serve"):
-                if key in scripts:
+                if isinstance(scripts.get(key), str) and scripts[key].strip():
                     found.append(Evidence("candidate", path, f"package script {key}"))
     return found
 

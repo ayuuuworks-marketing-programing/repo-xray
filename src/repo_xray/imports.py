@@ -40,8 +40,11 @@ def analyze_imports(trees: dict[str, ast.Module]) -> ImportAnalysis:
                     base = ".".join(part for part in (base, node.module) if part)
                 else:
                     base = node.module or ""
-                targets.append(base)
-                targets.extend(f"{base}.{alias.name}" for alias in node.names if alias.name != "*")
+                for alias in node.names:
+                    child = f"{base}.{alias.name}"
+                    # Importing a local submodule need not depend on its package's
+                    # __init__ as a separate edge.
+                    targets.append(child if child in modules else base)
             for target in targets:
                 if (
                     target in modules
