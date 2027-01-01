@@ -148,7 +148,7 @@ def test_malformed_and_unreadable_content(tmp_path):
     assert sum(f.kind == "malformed manifest" for f in result.health) == 2
     assert any(f.kind == "Python parse error" for f in result.health)
     assert {s.reason for s in result.skipped} >= {
-        "binary or invalid UTF-8",
+        "binary or invalid Python encoding",
         "unsupported manifest format",
     }
 

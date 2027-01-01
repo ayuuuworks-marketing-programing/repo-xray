@@ -75,6 +75,8 @@ def test_link_safety(tmp_path):
         scanner.scan(root / "linked")
     with pytest.raises(OSError):
         traversal.check_ancestors(root, root / "linked" / "private.py")
+    with pytest.raises(OSError):
+        traversal.read_bytes(root / "linked" / "private.py", 1024, root=root)
 
 
 def test_link_and_reparse_detection():
@@ -85,14 +87,31 @@ def test_link_and_reparse_detection():
     assert not traversal.is_link(SimpleNamespace(st_mode=stat.S_IFREG))
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFO is unavailable on this platform")
+def test_file_replaced_by_fifo_cannot_block(tmp_path, monkeypatch):
+    path = tmp_path / "race.py"
+    path.write_text("pass", encoding="utf-8")
+    original = os.open
+
+    def replace_with_fifo(target, flags, **kwargs):
+        assert flags & os.O_NONBLOCK
+        path.unlink()
+        os.mkfifo(path)
+        return original(target, flags, **kwargs)
+
+    monkeypatch.setattr(traversal.os, "open", replace_with_fifo)
+    with pytest.raises(OSError):
+        traversal.read_bytes(path, 100)
+
+
 def test_file_permission_error_is_reported(tmp_path, monkeypatch):
     (tmp_path / "blocked.py").write_text("pass", encoding="utf-8")
     original = scanner.read_bytes
 
-    def denied(path, limit):
+    def denied(path, limit, **kwargs):
         if path.name == "blocked.py":
             raise PermissionError()
-        return original(path, limit)
+        return original(path, limit, **kwargs)
 
     monkeypatch.setattr(scanner, "read_bytes", denied)
     result = scanner.scan(tmp_path)
@@ -101,13 +120,13 @@ def test_file_permission_error_is_reported(tmp_path, monkeypatch):
 
 def test_directory_permission_error_is_reported(tmp_path, monkeypatch):
     (tmp_path / "blocked").mkdir()
-    original = os.scandir
+    original = traversal.open_directory
 
-    def denied(path):
+    def denied(root, path):
         if Path(path).name == "blocked":
             raise PermissionError()
-        return original(path)
+        return original(root, path)
 
-    monkeypatch.setattr(traversal.os, "scandir", denied)
+    monkeypatch.setattr(traversal, "open_directory", denied)
     result = scanner.scan(tmp_path)
     assert any(s.path == "blocked" and s.directory for s in result.skipped)
