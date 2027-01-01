@@ -51,7 +51,10 @@ def analyze_imports(trees: dict[str, ast.Module]) -> ImportAnalysis:
                 ):
                     edges.add((name, target))
     return ImportAnalysis(
-        dict(sorted(modules.items())), sorted(edges), cyclic_groups(modules, edges)
+        circular_status="Checked" if modules else "Not checked",
+        modules=dict(sorted(modules.items())),
+        edges=sorted(edges),
+        cycles=cyclic_groups(modules, edges),
     )
 
 

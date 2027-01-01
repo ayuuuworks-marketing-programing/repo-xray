@@ -40,7 +40,7 @@ def test_shorthand_and_default(repository):
 
 
 def test_version_help_and_entry_point():
-    assert module_cli("--version").stdout.strip() == "repo-xray 0.1.0"
+    assert module_cli("--version").stdout.strip() == "repo-xray 0.1.1"
     assert module_cli("--help").returncode == 0
     assert any(
         ep.name == "repo-xray" and ep.value == "repo_xray.cli:main"

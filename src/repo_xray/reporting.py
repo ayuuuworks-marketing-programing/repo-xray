@@ -77,7 +77,24 @@ def markdown_report(result: ScanResult) -> str:
         ("Finding", "Path", "Line", "Detail"),
         [(f.kind, f.path, f.line, f.detail) for f in result.health],
     )
-    lines.extend(["## Python imports", "", "### Modules", ""])
+    lines.extend(
+        [
+            "## Git history",
+            "",
+            f"Status: {result.history.status}",
+            "",
+            f"Detail: {cell(result.history.detail)}",
+            "",
+            f"HEAD: {result.history.head or '—'}",
+            "",
+            "## Python imports",
+            "",
+            f"Circular imports: {result.imports.circular_status}",
+            "",
+            "### Modules",
+            "",
+        ]
+    )
     table(("Module", "Path"), list(result.imports.modules.items()))
     lines.extend(["### Relationships", ""])
     table(("From", "To"), list(result.imports.edges))
